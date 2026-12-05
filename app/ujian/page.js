@@ -65,6 +65,9 @@ export default function HalamanUjian() {
   const [penuh, setPenuh] = useState(true); // sedang dalam layar penuh?
   const [layarPenuhGagal, setLayarPenuhGagal] = useState(false);
   const terkunciRef = useRef(false);
+  const jadwalRef = useRef(null); // waktu jadwal mulai menurut jam perangkat (ms), atau null
+  const [selisihJam, setSelisihJam] = useState(0); // jam server dikurangi jam perangkat (ms)
+  const [, setTik] = useState(0);
   const [batas, setBatas] = useState(3); // diperbarui dari server (3 di laptop/PC, 5 di HP)
   const wakeLock = useRef(null);
 
@@ -141,6 +144,13 @@ export default function HalamanUjian() {
       if (res.status === 401) { keluarLogin(); return; }
       if (!res.ok) { setPesan(json.pesan || 'Gagal memuat data ujian.'); setFase('galat'); return; }
       setInfo(json);
+      if (json.jadwal_mulai && json.sekarang) {
+        const sel = Date.parse(json.sekarang) - Date.now();
+        setSelisihJam(sel);
+        jadwalRef.current = Date.parse(json.jadwal_mulai) - sel;
+      } else {
+        jadwalRef.current = null;
+      }
       if (!json.ujian) { setFase('menunggu'); return; }
       if (json.status === 'belum_mulai') setFase('siap');
       else if (json.status === 'berlangsung') await muatSoal();
@@ -326,14 +336,28 @@ export default function HalamanUjian() {
     let t;
     const jalan = () => {
       // Jeda 15–20 detik (acak) supaya ribuan HP tidak bertanya ke server di detik yang sama.
+      // Bila jadwal mulai tinggal < 20 detik, pengecekan berikutnya jatuh tepat setelah jam jadwal (tersebar acak 0,5–5 detik).
+      let tunda = 15000 + Math.random() * 5000;
+      const j = jadwalRef.current;
+      if (j) {
+        const sisaMs = j - Date.now();
+        if (sisaMs > 0 && sisaMs < 20000) tunda = sisaMs + 500 + Math.random() * 4500;
+      }
       t = setTimeout(async () => {
         await muatStatus();
         if (!batal) jalan();
-      }, 15000 + Math.random() * 5000);
+      }, tunda);
     };
     jalan();
     return () => { batal = true; clearTimeout(t); };
   }, [fase]);
+
+  // Hitung mundur menuju jadwal mulai (hanya menyegarkan tampilan tiap detik).
+  useEffect(() => {
+    if (fase !== 'menunggu' || !info || !info.jadwal_mulai) return;
+    const t = setInterval(() => setTik((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, [fase, info]);
 
   // Hitung mundur dari jam server; otomatis dikumpulkan saat habis.
   useEffect(() => {
@@ -503,8 +527,26 @@ export default function HalamanUjian() {
       <div style={{ ...kartu, textAlign: 'center' }}>
         <h2 style={{ marginTop: 0 }}>Halo, {nama}</h2>
         <p style={{ color: '#4a5568' }}>Nomor ujian: <b>{nomor}</b></p>
-        <p style={{ fontSize: '18px' }}>Ujian belum dibuka.</p>
-        <p style={{ color: '#718096', fontSize: '14px' }}>Tetap di halaman ini. Halaman akan otomatis berubah saat ujian dibuka oleh admin.</p>
+        {info && info.jadwal_mulai ? (() => {
+          const sisaDetikJadwal = Math.max(0, Math.ceil((Date.parse(info.jadwal_mulai) - (Date.now() + selisihJam)) / 1000));
+          const jam = String(Math.floor(sisaDetikJadwal / 3600)).padStart(2, '0');
+          const mnt = String(Math.floor((sisaDetikJadwal % 3600) / 60)).padStart(2, '0');
+          const dtk = String(sisaDetikJadwal % 60).padStart(2, '0');
+          return (
+            <>
+              <p style={{ fontSize: '18px', marginBottom: '4px' }}>Ujian dijadwalkan mulai pukul{' '}
+                <b>{new Date(info.jadwal_mulai).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).replace(':', '.')} WIB</b>
+              </p>
+              <div style={{ fontSize: '36px', fontWeight: 'bold', fontFamily: 'monospace', margin: '8px 0' }}>{jam}:{mnt}:{dtk}</div>
+              <p style={{ color: '#718096', fontSize: '14px' }}>Tetap di halaman ini. Ujian akan terbuka otomatis saat waktunya tiba.</p>
+            </>
+          );
+        })() : (
+          <>
+            <p style={{ fontSize: '18px' }}>Ujian belum dibuka.</p>
+            <p style={{ color: '#718096', fontSize: '14px' }}>Tetap di halaman ini. Halaman akan otomatis berubah saat ujian dibuka oleh admin.</p>
+          </>
+        )}
       </div>
     );
   }
