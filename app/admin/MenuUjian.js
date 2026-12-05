@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import PantauUjian from './PantauUjian';
 import PesertaUjian from './PesertaUjian';
+import JadwalUjian from './JadwalUjian';
 
 const kotak = { backgroundColor: '#f7fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px' };
 const tombol = (warna, mati) => ({
@@ -22,6 +23,7 @@ export default function MenuUjian({ sandi, onKeluar }) {
   const [sibuk, setSibuk] = useState(false);
   const [pantauId, setPantauId] = useState(null);
   const [pesertaId, setPesertaId] = useState(null);
+  const [jadwalId, setJadwalId] = useState(null);
 
   const [nama, setNama] = useState('');
   const [mapelId, setMapelId] = useState('');
@@ -209,11 +211,26 @@ export default function MenuUjian({ sandi, onKeluar }) {
               <div style={{ fontSize: '13px', color: '#718096', marginTop: '2px' }}>
                 {namaMapel[u.mapel_id] || 'Mapel tidak diketahui'} · {u.jumlah_soal} soal · {u.durasi_menit} menit
               </div>
+              {u.jadwal_mulai && u.status !== 'aktif' && (() => {
+                const terlewat = Date.now() - new Date(u.jadwal_mulai).getTime() > 60 * 60000;
+                return (
+                  <div style={{ fontSize: '12px', marginTop: '4px', fontWeight: 'bold', color: terlewat ? '#c53030' : '#2b6cb0' }}>
+                    {terlewat ? '⚠ Jadwal terlewat: ' : '⏰ Mulai otomatis: '}
+                    {new Date(u.jadwal_mulai).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' })} WIB
+                    {terlewat && ' (tidak diaktifkan otomatis, atur ulang atau aktifkan manual)'}
+                  </div>
+                );
+              })()}
             </div>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
               <button onClick={() => setPantauId(pantauId === u.id ? null : u.id)} style={tombol('#2b6cb0', false)}>
                 {pantauId === u.id ? 'Tutup Pantauan' : 'Pantau'}
               </button>
+              {u.status !== 'aktif' && (
+                <button onClick={() => setJadwalId(jadwalId === u.id ? null : u.id)} style={tombol('#0987a0', false)}>
+                  {jadwalId === u.id ? 'Tutup Jadwal' : 'Jadwal'}
+                </button>
+              )}
               <button onClick={() => setPesertaId(pesertaId === u.id ? null : u.id)} style={tombol('#805ad5', false)}>
                 {pesertaId === u.id ? 'Tutup Peserta' : 'Peserta'}
               </button>
@@ -233,6 +250,15 @@ export default function MenuUjian({ sandi, onKeluar }) {
               )}
             </div>
           </div>
+          {jadwalId === u.id && u.status !== 'aktif' && (
+            <JadwalUjian
+              key={`${u.id}-${u.jadwal_mulai || ''}`}
+              ujian={u}
+              sibuk={sibuk}
+              onSimpan={(iso) => kirim({ aksi: 'jadwal', id: u.id, jadwal_mulai: iso }, () => `Jadwal "${u.nama}" disimpan.`)}
+              onHapus={() => kirim({ aksi: 'jadwal', id: u.id, jadwal_mulai: null }, () => `Jadwal "${u.nama}" dihapus.`)}
+            />
+          )}
           {pesertaId === u.id && (
             <PesertaUjian ujianId={u.id} sandi={sandi} onKeluar={onKeluar} />
           )}
