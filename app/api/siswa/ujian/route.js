@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { buatDb, cekSiswa } from '../../../../lib/siswaAuth';
 import { bolehIkut, PESAN_TIDAK_TERDAFTAR } from '../../../../lib/peserta';
+import { periksaJadwal } from '../../../../lib/jadwal';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -62,9 +63,14 @@ export async function GET(request) {
   const db = buatDb();
   if (!db) return salah('Konfigurasi server belum lengkap.', 500);
   try {
-    const [siswa, u] = await Promise.all([cekSiswa(db, request), ujianAktif(db)]);
+    let [siswa, u] = await Promise.all([cekSiswa(db, request), ujianAktif(db)]);
     if (!siswa) return salah(TIDAK_VALID, 401);
-    if (!u) return NextResponse.json({ siswa, ujian: null });
+    if (!u) {
+      // Tidak ada ujian aktif: periksa apakah ada ujian terjadwal yang waktunya sudah tiba.
+      const j = await periksaJadwal(db);
+      if (j.diaktifkan) u = await ujianAktif(db);
+      if (!u) return NextResponse.json({ siswa, ujian: null, jadwal_mulai: j.berikutnya, sekarang: j.sekarang });
+    }
 
     const [sesi, boleh] = await Promise.all([ambilSesi(db, u.id, siswa.nomor_ujian), bolehIkut(db, u.id, siswa.nomor_ujian)]);
     // Siswa yang sudah punya sesi tidak dikeluarkan di tengah jalan; siswa baru dari sekolah lain ditolak.
