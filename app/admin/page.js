@@ -5,6 +5,7 @@ import MenuUjian from './MenuUjian';
 import DataSiswa from './DataSiswa';
 import BankSoal from './BankSoal';
 import AdminSekolah from './AdminSekolah';
+import KesehatanSistem from './KesehatanSistem';
 
 const TAB = [
   { id: 'siswa', nama: '👥 Database Siswa' },
@@ -12,6 +13,7 @@ const TAB = [
   { id: 'bank', nama: '🗂️ Bank Soal' },
   { id: 'ujian', nama: '🗓️ Ujian' },
   { id: 'sekolah', nama: '🏫 Admin Sekolah' },
+  { id: 'kesehatan', nama: '🩺 Kesehatan' },
 ];
 
 export default function AdminDashboard() {
@@ -147,6 +149,7 @@ export default function AdminDashboard() {
         {activeTab === 'soal' && <ImporSoal sandi={sandi} onKeluar={() => keluarAdmin(keluarSesi)} />}
         {activeTab === 'bank' && <BankSoal sandi={sandi} onKeluar={() => keluarAdmin(keluarSesi)} />}
         {activeTab === 'sekolah' && <AdminSekolah sandi={sandi} onKeluar={() => keluarAdmin(keluarSesi)} />}
+        {activeTab === 'kesehatan' && <KesehatanSistem sandi={sandi} onKeluar={() => keluarAdmin(keluarSesi)} />}
         {activeTab === 'ujian' && <MenuUjian sandi={sandi} onKeluar={() => keluarAdmin(keluarSesi)} />}
 
       </div>
