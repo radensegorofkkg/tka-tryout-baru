@@ -73,7 +73,7 @@ export async function GET(request) {
 
     const { data: ujian, error: e2 } = await db
       .from('ujian')
-      .select('id, nama, durasi_menit, status, mapel_id, created_at, ujian_soal(count)')
+      .select('id, nama, durasi_menit, status, mapel_id, created_at, jadwal_mulai, ujian_soal(count)')
       .order('id', { ascending: false });
     if (e2) throw new Error(e2.message);
 
@@ -163,7 +163,8 @@ async function ubahStatus(db, b) {
     return salah('Hanya ujian yang sedang aktif yang bisa diselesaikan.');
   }
 
-  const { error: eu } = await db.from('ujian').update({ status: baru }).eq('id', id);
+  // Mengaktifkan manual membatalkan jadwal otomatis ujian itu.
+  const { error: eu } = await db.from('ujian').update(baru === 'aktif' ? { status: baru, jadwal_mulai: null } : { status: baru }).eq('id', id);
   if (eu) {
     if (eu.code === '23505') return salah('Masih ada ujian lain yang aktif. Selesaikan dulu ujian itu.', 409);
     throw new Error(eu.message);
@@ -181,6 +182,29 @@ async function ubahStatus(db, b) {
     if (er) return NextResponse.json({ ok: true, ...tutup, catatan_login: 'Ujian ditutup, tetapi reset login otomatis gagal. Gunakan tombol Reset Semua Login di tab Database Siswa.' });
     return NextResponse.json({ ok: true, ...tutup, login_direset: direset ? direset.length : 0 });
   }
+  return NextResponse.json({ ok: true });
+}
+
+// Mengatur (atau menghapus) jadwal mulai otomatis. b.jadwal_mulai berupa waktu ISO, atau null untuk menghapus.
+async function aturJadwal(db, b) {
+  const id = Number(b.id);
+  if (!Number.isInteger(id)) return salah('Permintaan tidak valid.');
+  const { data: u, error } = await db.from('ujian').select('id, status, ujian_soal(count)').eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!u) return salah('Ujian tidak ditemukan.', 404);
+  if (u.status === 'aktif') return salah('Ujian ini sedang aktif.');
+
+  let nilai = null;
+  if (b.jadwal_mulai !== null && b.jadwal_mulai !== undefined) {
+    const t = new Date(b.jadwal_mulai);
+    if (Number.isNaN(t.getTime())) return salah('Waktu tidak valid.');
+    if (t.getTime() < Date.now() + 60 * 1000) return salah('Jadwal harus di masa depan (paling cepat 1 menit lagi).');
+    if (t.getTime() > Date.now() + 366 * 24 * 3600 * 1000) return salah('Jadwal terlalu jauh (maksimal 1 tahun).');
+    if (jumlahSoalDari(u) === 0) return salah('Ujian ini belum memiliki soal.');
+    nilai = t.toISOString();
+  }
+  const { error: eu } = await db.from('ujian').update({ jadwal_mulai: nilai }).eq('id', id);
+  if (eu) throw new Error(eu.message);
   return NextResponse.json({ ok: true });
 }
 
@@ -249,6 +273,7 @@ export async function POST(request) {
       case 'buat': return await buat(db, body);
       case 'status': return await ubahStatus(db, body);
       case 'durasi': return await ubahDurasi(db, body);
+      case 'jadwal': return await aturJadwal(db, body);
       case 'tutup_sesi': return await tutupSesi(db, body);
       case 'hapus': return await hapus(db, body);
       default: return salah('Aksi tidak dikenal.');
